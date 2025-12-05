@@ -1,0 +1,501 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>NightGuard — Night Survival Framework</title>
+<style>
+  :root{
+    --bg:#0b0b11; --panel:#11121a; --accent:#6a9cff; --danger:#ff5c5c;
+    --muted:#9aa3b2; font-family: Inter, Roboto, system-ui, sans-serif;
+  }
+  html,body{height:100%;margin:0;background:linear-gradient(180deg,var(--bg),#050508);color:#e6eef8}
+  .container{max-width:980px;margin:28px auto;padding:18px;background:linear-gradient(180deg,rgba(255,255,255,0.02), rgba(0,0,0,0.06));border-radius:12px;box-shadow:0 6px 30px rgba(0,0,0,0.6)}
+  header{display:flex;align-items:center;gap:12px}
+  header h1{font-size:20px;margin:0}
+  .top-row{display:flex;gap:12px;margin-top:12px}
+  .left, .right{background:var(--panel);padding:12px;border-radius:10px}
+  .left{flex:1;display:flex;flex-direction:column;gap:10px}
+  .right{width:320px;display:flex;flex-direction:column;gap:10px}
+  .cameras{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .cam-thumb{background:#050613;border-radius:8px;height:84px;display:flex;align-items:center;justify-content:center;color:var(--muted);cursor:pointer;border:2px solid transparent}
+  .cam-thumb.active{border-color:var(--accent);box-shadow:0 4px 20px rgba(106,156,255,0.12)}
+  .monitor{height:320px;background:#06060a;border-radius:10px;display:flex;align-items:center;justify-content:center;position:relative;overflow:hidden}
+  .monitor .view{width:100%;height:100%;display:flex;align-items:center;justify-content:center}
+  .monitor .overlay{position:absolute;left:10px;top:10px;background:rgba(0,0,0,0.35);padding:6px 8px;border-radius:6px;font-size:13px}
+  .controls{display:flex;gap:8px}
+  button{background:#0f1724;border:1px solid rgba(255,255,255,0.04);color:var(--muted);padding:8px 10px;border-radius:8px;cursor:pointer}
+  button.primary{background:var(--accent);color:#051026;border:none}
+  .hud{display:flex;gap:10px;align-items:center}
+  .gauge{background:#0b1220;padding:8px;border-radius:8px;min-width:120px;text-align:center}
+  .meter{height:8px;background:#0b0f17;border-radius:8px;overflow:hidden;margin-top:6px}
+  .meter > i{display:block;height:100%;width:100%;background:linear-gradient(90deg,var(--accent),#5da5ff)}
+  .danger {background:linear-gradient(90deg,var(--danger),#ff8a8a) !important}
+  .log{height:120px;overflow:auto;background:#060712;padding:10px;border-radius:8px;font-size:13px;color:var(--muted)}
+  .footer{display:flex;justify-content:space-between;align-items:center;margin-top:12px}
+  .jumpscare{position:fixed;inset:0;background:#000000;display:flex;align-items:center;justify-content:center;z-index:9999;flex-direction:column}
+  .jumpscare h2{font-size:48px;margin:0;color:var(--danger);text-shadow:0 6px 20px rgba(255,0,0,0.12)}
+  .small{font-size:13px;color:var(--muted)}
+  .camera-label{font-size:14px;color:var(--muted);margin-top:6px}
+  .credits{font-size:12px;color:var(--muted)}
+  @media (max-width:900px){.top-row{flex-direction:column}.right{width:100%}}
+</style>
+</head>
+<body>
+<div class="container" role="application">
+  <header>
+    <svg width="36" height="36" viewBox="0 0 24 24" fill="none"><rect x="2" y="2" width="20" height="20" rx="5" fill="#111217"/><path d="M7 9h10M7 13h4" stroke="#6a9cff" stroke-width="1.6" stroke-linecap="round"/></svg>
+    <div>
+      <h1>NightGuard — Night Survival Framework</h1>
+      <div class="small">Original mechanics inspired by night-survival games — safe to publish on GitHub</div>
+    </div>
+  </header>
+
+  <div class="top-row" style="margin-top:16px">
+    <div class="left">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <div class="hud">
+          <div class="gauge">
+            <div class="small">Night timer</div>
+            <div id="timer" style="font-weight:700;font-size:20px">--:--</div>
+          </div>
+          <div class="gauge">
+            <div class="small">Power</div>
+            <div class="meter" title="power"><i id="powerbar" style="width:100%"></i></div>
+            <div id="powerPercent" class="small" style="margin-top:6px">100%</div>
+          </div>
+        </div>
+        <div style="display:flex;gap:8px">
+          <button id="startBtn" class="primary">Start Night</button>
+          <button id="resetBtn">Reset</button>
+        </div>
+      </div>
+
+      <div style="display:flex;gap:12px;margin-top:12px">
+        <div style="flex:1;display:flex;flex-direction:column;gap:8px">
+          <div style="display:flex;gap:8px;align-items:center">
+            <div class="small">Cameras</div>
+            <div class="small" id="camStatus" style="margin-left:6px;color:var(--muted)">(monitor off)</div>
+          </div>
+          <div class="cameras" id="cameraList"></div>
+        </div>
+
+        <div style="width:320px">
+          <div class="monitor" id="monitor">
+            <div class="view" id="monitorView">
+              <div style="text-align:center;color:var(--muted)">
+                <div style="font-size:20px">Monitor Offline</div>
+                <div class="small">Open cameras to view</div>
+              </div>
+            </div>
+            <div class="overlay">Camera: <span id="cameraName">—</span></div>
+          </div>
+          <div class="camera-label" id="cameraLabel">No camera selected</div>
+        </div>
+      </div>
+
+      <div style="display:flex;gap:12px;margin-top:12px">
+        <div style="flex:1">
+          <div style="display:flex;gap:8px;align-items:center">
+            <div class="small">Controls</div>
+          </div>
+          <div class="controls" style="margin-top:8px">
+            <button id="prevCam">◀ Prev</button>
+            <button id="nextCam">Next ▶</button>
+            <button id="toggleMonitor">Toggle Monitor</button>
+            <button id="flashDoor">Flash Door</button>
+          </div>
+        </div>
+        <div style="width:300px">
+          <div class="small">Event Log</div>
+          <div class="log" id="log"></div>
+        </div>
+      </div>
+
+    </div>
+
+    <div class="right">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <div>
+          <div class="small">AI Animatronic</div>
+          <div style="font-weight:700">Unit: MECH-01</div>
+        </div>
+        <div class="small">Position: <span id="aiPos">0</span>/4</div>
+      </div>
+
+      <div style="margin-top:8px">
+        <div class="small">Difficulty / Settings</div>
+        <div style="display:flex;gap:8px;margin-top:8px">
+          <label class="small">Night length
+            <select id="nightLength">
+              <option value="60">1 min</option>
+              <option value="90" selected>1.5 min</option>
+              <option value="180">3 min</option>
+            </select>
+          </label>
+          <label class="small">AI speed
+            <select id="aiSpeed">
+              <option value="18">Slow</option>
+              <option value="12" selected>Normal</option>
+              <option value="8">Fast</option>
+            </select>
+          </label>
+        </div>
+      </div>
+
+      <div style="margin-top:12px">
+        <div class="small">About</div>
+        <div class="credits">
+          This project is a clean, original night-survival framework. No copyrighted content.<br>
+          Save/extend in your GitHub repo. Edit art & sounds as you like.
+        </div>
+      </div>
+
+      <div style="margin-top:10px">
+        <div class="small">Controls (keyboard)</div>
+        <div class="small">← → = switch camera • M = toggle monitor • F = flash door</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer">
+    <div class="small">Tip: Use monitor sparingly — power drains faster when open.</div>
+    <div class="small">Made for GitHub projects • Original code</div>
+  </div>
+</div>
+
+<!-- JUMPSCARE PLACEHOLDER -->
+<div id="jumpscare" style="display:none" class="jumpscare">
+  <h2>YOU'RE CAUGHT</h2>
+  <div class="small" style="color:#aaa;margin-top:10px">MECH-01 reached your station</div>
+  <button id="restartAfterScare" style="margin-top:18px;padding:10px 16px;border-radius:8px;background:#fff;color:#000">Restart</button>
+</div>
+
+<script>
+/*
+  NightGuard single-file game
+  - Cameras: 6 thumbnails; choose to open monitor (power drains faster)
+  - PowerSystem: idle drain + monitor drain; zero power -> lose
+  - AnimatronicAI: moves along positions (0..4). When reaches final -> jumpscare
+  - Controls: prev/next camera, toggle monitor, flash door (reduces AI progress chance)
+  - Logging and UI updated
+*/
+
+// ---------- Config / Game State ----------
+const CONFIG = {
+  nightLengthSec: 90,
+  powerMax: 100,
+  drainIdlePerSec: 0.02,        // per second (very small)
+  drainMonitorPerSec: 0.6,     // per second when monitor open
+  aiMoveIntervalBase: 12,      // base seconds between AI movement ticks (multiplied by aiSpeedMultiplier)
+  aiMoveChance: 0.5,           // chance to advance on each tick (0..1)
+  aiPositions: 5,              // 0..4, index 4 is final (jumpscare)
+  flashDoorCooldown: 6         // seconds cooldown for flash door
+};
+
+// Internal state
+let state = {
+  running: false,
+  timeLeft: CONFIG.nightLengthSec,
+  power: CONFIG.powerMax,
+  monitorOpen: false,
+  currentCam: 0,
+  cams: [],
+  aiPos: 0,
+  lastAIMove: 0,
+  lastFlash: -9999,
+  lastTick: null,
+  timerInterval: null,
+  aiTickInterval: null
+};
+
+// ---------- DOM refs ----------
+const timerEl = document.getElementById('timer');
+const powerBar = document.getElementById('powerbar');
+const powerPercent = document.getElementById('powerPercent');
+const cameraList = document.getElementById('cameraList');
+const camStatus = document.getElementById('camStatus');
+const monitorView = document.getElementById('monitorView');
+const cameraNameEl = document.getElementById('cameraName');
+const cameraLabel = document.getElementById('cameraLabel');
+const logEl = document.getElementById('log');
+const aiPosEl = document.getElementById('aiPos');
+const jumpscareEl = document.getElementById('jumpscare');
+
+const startBtn = document.getElementById('startBtn');
+const resetBtn = document.getElementById('resetBtn');
+const prevCamBtn = document.getElementById('prevCam');
+const nextCamBtn = document.getElementById('nextCam');
+const toggleMonitorBtn = document.getElementById('toggleMonitor');
+const flashDoorBtn = document.getElementById('flashDoor');
+const restartAfterScare = document.getElementById('restartAfterScare');
+
+const nightLengthSel = document.getElementById('nightLength');
+const aiSpeedSel = document.getElementById('aiSpeed');
+
+// ---------- Setup UI ----------
+function log(msg){
+  const time = new Date().toLocaleTimeString();
+  const entry = document.createElement('div');
+  entry.textContent = `[${time}] ${msg}`;
+  logEl.prepend(entry);
+}
+
+function createCameras(n=6){
+  state.cams = [];
+  cameraList.innerHTML = '';
+  for(let i=0;i<n;i++){
+    const cam = { id:i, name:`Cam ${i+1}`, type: (i===0? 'Hall':'Stage')};
+    state.cams.push(cam);
+    const el = document.createElement('div');
+    el.className = 'cam-thumb';
+    el.innerHTML = `<div style="text-align:center"><div style="font-weight:700">CAM ${i+1}</div><div style="font-size:12px;color:var(--muted)">View</div></div>`;
+    el.onclick = ()=> selectCamera(i);
+    cameraList.appendChild(el);
+    cam.el = el;
+  }
+  updateCameraUI();
+}
+
+function updateCameraUI(){
+  state.cams.forEach((c, idx)=>{
+    c.el.classList.toggle('active', idx === state.currentCam && state.monitorOpen);
+  });
+  cameraNameEl.textContent = state.monitorOpen ? state.cams[state.currentCam].name : '—';
+  camStatus.textContent = state.monitorOpen ? `(monitor on)` : `(monitor off)`;
+  cameraLabel.textContent = state.monitorOpen ? `${state.cams[state.currentCam].name} — ${state.cams[state.currentCam].type}` : 'No camera selected';
+  // render "view" content
+  monitorView.innerHTML = '';
+  if(state.monitorOpen){
+    const content = document.createElement('div');
+    const cam = state.cams[state.currentCam];
+    content.innerHTML = `
+      <div style="text-align:center;color:#bcd4ff">
+        <div style="font-size:20px;font-weight:700">${cam.name}</div>
+        <div style="margin-top:8px;color:var(--muted)">${cam.type} — live feed</div>
+        <div style="margin-top:22px;font-size:12px;color:#9fb7d8">AI position: ${state.aiPos} / ${CONFIG.aiPositions-1}</div>
+      </div>`;
+    monitorView.appendChild(content);
+  } else {
+    monitorView.innerHTML = `<div style="text-align:center;color:var(--muted)"><div style="font-size:20px">Monitor Offline</div><div class="small">Open cameras to view</div></div>`;
+  }
+}
+
+// ---------- Game Logic ----------
+function selectCamera(idx){
+  state.currentCam = idx;
+  if(!state.monitorOpen) openMonitor(true);
+  updateCameraUI();
+  log(`Switched to ${state.cams[idx].name}`);
+}
+
+function openMonitor(setOpen){
+  state.monitorOpen = !!setOpen;
+  updateCameraUI();
+}
+
+function toggleMonitor(){
+  openMonitor(!state.monitorOpen);
+}
+
+function setPowerVisual(){
+  const pct = Math.max(0, Math.min(100, (state.power / CONFIG.powerMax) * 100));
+  powerBar.style.width = pct + '%';
+  powerPercent.textContent = Math.round(pct) + '%';
+  powerBar.classList.toggle('danger', pct < 22);
+}
+
+function setTimerVisual(){
+  const s = Math.max(0, Math.floor(state.timeLeft));
+  const mm = Math.floor(s/60).toString().padStart(2,'0');
+  const ss = (s%60).toString().padStart(2,'0');
+  timerEl.textContent = `${mm}:${ss}`;
+}
+
+// Start / Reset / Win / Lose
+function startNight(){
+  if(state.running) return;
+  state.running = true;
+  CONFIG.nightLengthSec = parseInt(nightLengthSel.value,10);
+  CONFIG.aiMoveIntervalBase = parseInt(aiSpeedSel.value,10);
+  state.timeLeft = CONFIG.nightLengthSec;
+  state.power = CONFIG.powerMax;
+  state.aiPos = 0;
+  state.lastAIMove = performance.now();
+  state.lastTick = performance.now();
+  updateAllUI();
+  log('Night started');
+  startBtn.disabled = true;
+  // start main loop
+  state.timerInterval = requestAnimationFrame(gameLoop);
+  // schedule AI loop by time checks in gameLoop
+}
+
+function resetNight(){
+  cancelAnimationFrame(state.timerInterval);
+  state.running = false;
+  state.timeLeft = CONFIG.nightLengthSec;
+  state.power = CONFIG.powerMax;
+  state.monitorOpen = false;
+  state.aiPos = 0;
+  updateAllUI();
+  startBtn.disabled = false;
+  jumpscareEl.style.display = 'none';
+  log('Night reset');
+}
+
+function gameOver(reason){
+  state.running = false;
+  cancelAnimationFrame(state.timerInterval);
+  log(`Game Over — ${reason}`);
+  showJumpscare(reason);
+  startBtn.disabled = false;
+}
+
+// small helper for random chance with modifiers
+function randomChance(p){ return Math.random() < p; }
+
+// AI tick: determines possible advance
+function aiTick(){
+  // base chance reduced if player used flash recently
+  const flashPenalty = (performance.now() - state.lastFlash) < (CONFIG.flashDoorCooldown*1000) ? 0.6 : 1.0;
+  const effectiveChance = CONFIG.aiMoveChance * flashPenalty;
+  if(randomChance(effectiveChance)){
+    state.aiPos = Math.min(CONFIG.aiPositions - 1, state.aiPos + 1);
+    aiPosEl.textContent = state.aiPos;
+    log(`MECH-01 advanced to position ${state.aiPos}`);
+    if(state.aiPos >= CONFIG.aiPositions - 1){
+      // reached final -> jumpscare
+      gameOver('MECH-01 reached your station');
+    }
+  } else {
+    log('MECH-01 paused this tick');
+  }
+}
+
+// Flash door: temporarily reduce AI advancement chance and log
+function flashDoor(){
+  if(!state.running) return;
+  const since = (performance.now() - state.lastFlash) / 1000;
+  if(since < CONFIG.flashDoorCooldown){
+    log(`Flash on cooldown (${Math.ceil(CONFIG.flashDoorCooldown - since)}s)`);
+    return;
+  }
+  state.lastFlash = performance.now();
+  log('Flashed door — MECH-01 startled (reduced advance chance for a bit)');
+  // immediate small chance to push AI back
+  if(state.aiPos > 0 && Math.random() < 0.25){
+    state.aiPos = Math.max(0, state.aiPos - 1);
+    aiPosEl.textContent = state.aiPos;
+    log('MECH-01 retreated one position!');
+  }
+}
+
+// Show jumpscare overlay and reveal reason
+function showJumpscare(reason){
+  jumpscareEl.style.display = 'flex';
+  jumpscareEl.querySelector('h2').textContent = 'YOU\'RE CAUGHT';
+  jumpscareEl.querySelector('.small').textContent = reason || 'A unit reached the station';
+}
+
+// ---------- Main loop ----------
+function gameLoop(ts){
+  if(!state.running) return;
+  const now = performance.now();
+  const dt = (now - state.lastTick) / 1000.0;
+  state.lastTick = now;
+
+  // time
+  state.timeLeft -= dt;
+  if(state.timeLeft <= 0){
+    state.timeLeft = 0;
+    updateAllUI();
+    log('Night survived — YOU WIN!');
+    state.running = false;
+    startBtn.disabled = false;
+    return;
+  }
+
+  // power drain
+  const drain = state.monitorOpen ? CONFIG.drainMonitorPerSec : CONFIG.drainIdlePerSec;
+  state.power -= drain * dt;
+  if(state.power <= 0){
+    state.power = 0;
+    updateAllUI();
+    gameOver('Power depleted');
+    return;
+  }
+
+  // AI tick check: compute interval scaled by AI speed input
+  const aiInterval = CONFIG.aiMoveIntervalBase; // seconds
+  if((now - state.lastAIMove) / 1000 >= aiInterval){
+    state.lastAIMove = now;
+    aiTick();
+  }
+
+  updateAllUI();
+  state.timerInterval = requestAnimationFrame(gameLoop);
+}
+
+function updateAllUI(){
+  setTimerVisual();
+  setPowerVisual();
+  updateCameraUI();
+  aiPosEl.textContent = state.aiPos;
+}
+
+// ---------- Input bindings ----------
+startBtn.addEventListener('click', ()=> startNight());
+resetBtn.addEventListener('click', ()=> resetNight());
+prevCamBtn.addEventListener('click', ()=>{
+  if(!state.cams.length) return;
+  state.currentCam = (state.currentCam - 1 + state.cams.length) % state.cams.length;
+  selectCamera(state.currentCam);
+});
+nextCamBtn.addEventListener('click', ()=>{
+  if(!state.cams.length) return;
+  state.currentCam = (state.currentCam + 1) % state.cams.length;
+  selectCamera(state.currentCam);
+});
+toggleMonitorBtn.addEventListener('click', ()=> {
+  toggleMonitor();
+  log(`Monitor ${state.monitorOpen ? 'opened' : 'closed'}`);
+});
+flashDoorBtn.addEventListener('click', ()=> flashDoor());
+restartAfterScare.addEventListener('click', ()=> {
+  jumpscareEl.style.display = 'none';
+  resetNight();
+});
+
+// keyboard controls
+document.addEventListener('keydown', (e)=>{
+  if(e.key === 'ArrowLeft') prevCamBtn.click();
+  if(e.key === 'ArrowRight') nextCamBtn.click();
+  if(e.key.toLowerCase() === 'm') toggleMonitorBtn.click();
+  if(e.key.toLowerCase() === 'f') flashDoorBtn.click();
+});
+
+// settings UI -> update internal settings live
+nightLengthSel.addEventListener('change', ()=> {
+  CONFIG.nightLengthSec = parseInt(nightLengthSel.value,10);
+});
+aiSpeedSel.addEventListener('change', ()=> {
+  CONFIG.aiMoveIntervalBase = parseInt(aiSpeedSel.value,10);
+});
+
+// ---------- Init ----------
+createCameras(6);
+updateAllUI();
+log('Ready. Configure settings and press Start Night.');
+
+/* 
+  Notes for extension (GitHub project ideas):
+  - Replace camera thumbnails with sprites or small video loops.
+  - Add audio ambiance (ambient loop) + SFX for camera switches, footsteps.
+  - Use JSON for level / AI parameters and add multiple animatronics.
+  - Add persistence (high scores) via localStorage.
+  - Add prettier UI/animations with CSS or canvas.
+*/
+</script>
+</body>
+</html>
